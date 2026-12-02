@@ -1,0 +1,2 @@
+,agent,step,test_id,reward,total arrived vehicle number,total departured vehicle number,total waiting time,total travel time,average waiting time,average travel time,seed
+0,ma2c,720,-1,665110.0,3127,3963,346530,2389555,87.44133232399697,602.966187231895,12
