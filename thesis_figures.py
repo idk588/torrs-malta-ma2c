@@ -179,7 +179,7 @@ def fig_levels():
 
 def fig_rq3():
     t = pd.read_csv('results/rq3/tests.csv')
-    t = t[(t.metric == 'travel_s') & (t.seeds == 'all') & t.ref.eq('0%')]
+    t = t[(t.metric == 'travel_s') & (t.seeds == '30 seeds') & (t.ref == t.arm + ' at 0%')]
     arms = [('torrs', 'TORRS advice', BLUE), ('sumo_corridor', 'SUMO rerouting, corridor drivers', ORANGE),
             ('sumo_all', 'SUMO rerouting, all drivers', AQUA)]
     fig, ax = plt.subplots(figsize=(6.3, 3.0))

@@ -2,6 +2,7 @@
 """Statistics tables for the results chapter (RQ1, RQ2, RQ3), from raw SUMO output.
 
     python thesis_stats.py rq1        python thesis_stats.py rq2        python thesis_stats.py rq3
+    python thesis_stats.py signals
 
 Reads only. Writes results/<rq>/per_run.csv (one row per simulation), summary.csv (mean, SD and
 median over seeds) and tests.csv (paired tests). stats_compare.py defines travel, waiting,
@@ -125,7 +126,7 @@ def one_run(job):
             **edge_metrics(folder + 'edgedata_%d.xml' % seed)}
 
 
-def collect(jobs, out, workers=8):
+def collect(jobs, out, workers=4):
     with ProcessPoolExecutor(workers) as ex:
         df = pd.DataFrame(list(ex.map(one_run, jobs, chunksize=2)))
     os.makedirs(out, exist_ok=True)
@@ -177,11 +178,14 @@ def series(df, metric, **where):
 
 def rq1():
     out = 'results/rq1/'
-    df = collect([({'arm': a}, B + d, s, i) for a, d in RQ1.items() for i, s in enumerate(SEEDS, 1)], out)
+    # static_shortest was run with the RQ3 sweep: same network, vehicles and seeds.
+    df = collect([({'arm': a}, B + d, s, i) for a, d in RQ1.items() for i, s in enumerate(SEEDS, 1)]
+                 + [({'arm': 'static_shortest'}, 'results/rq3/raw/static_shortest/c1.00/%d/' % s, s, None)
+                    for s in SEEDS], out)
     rows = []
     for m in METRICS:
         ma2c = series(df, m, arm='ma2c')
-        for a in RQ1:
+        for a in list(RQ1) + ['static_shortest']:
             if a != 'ma2c':
                 # The routing ablation is one planned comparison, so it is its own family.
                 rows.append({'family': 'ablation' if a == 'routing_off' else 'baselines', 'metric': m,
@@ -237,7 +241,48 @@ def rq3():
     return df, tests
 
 
+def signals():
+    """RQ1: how often each trained signal showed green, against the traffic it served.
+
+    Only signals whose plan is one green, one yellow and one red phase. veh_h is the mean number of
+    vehicles per run leaving the roads the signal controls."""
+    from Malta.build_file import get_nodes, get_phases
+    nodes, phases = get_nodes()[0], get_phases()[0]
+    single = [n for n in nodes if len(phases[n]) == 3 and set(phases[n][0]) <= set('Gg')
+              and set(phases[n][1]) <= set('Yy') and set(phases[n][2]) <= set('r')]
+    plan, inc = {}, {}
+    for _, e in ET.iterparse('Malta/data/malta.net.xml'):
+        if e.tag == 'tlLogic' and e.get('id') in single:
+            d = [float(p.get('duration')) for p in e.findall('phase')]
+            plan[e.get('id')] = d[0] / sum(d)
+        elif e.tag == 'connection' and e.get('tl') in single:
+            inc.setdefault(e.get('from'), set()).add(e.get('tl'))
+        if e.tag != 'phase':
+            e.clear()
+    flow = dict.fromkeys(single, 0.0)
+    for sd in SEEDS:
+        for _, e in ET.iterparse(B + 'eva_data/edgedata_%d.xml' % sd):
+            if e.tag == 'edge' and e.get('id') in inc:
+                for n in inc[e.get('id')]:
+                    flow[n] += float(e.get('left', 0)) / len(SEEDS)
+            e.clear()
+    a = pd.read_csv(B + 'eva_data/Malta_signal_route_control.csv', usecols=['action']).action
+    a = np.array([[int(x) for x in row.split(',')] for row in a])
+    df = pd.DataFrame([{'signal': n, 'veh_h': flow[n], 'plan_green': plan[n],
+                        **{c: (a[:, nodes.index(n)] == k).mean() for k, c in enumerate(('green', 'yellow', 'red'))}}
+                       for n in single])
+    df.to_csv('results/rq1/signals.csv', index=False)
+    r = stats.spearmanr(df.veh_h, df.green)
+    w = np.average(df.green, weights=df.veh_h)
+    print('%d signals; green %.3f (plan %.3f), weighted by traffic %.3f; Spearman %.3f p=%.1e'
+          % (len(df), df.green.mean(), df.plan_green.mean(), w, r.statistic, r.pvalue))
+    print(df.groupby(pd.cut(df.veh_h, [-1, 1, 50, 150, 1e6]))[['green', 'yellow', 'red']].agg(['mean', 'size']).round(3))
+
+
 if __name__ == '__main__':
+    if sys.argv[1] == 'signals':
+        signals()
+        sys.exit()
     pd.set_option('display.width', 250, 'display.max_columns', 60, 'display.max_rows', 500)
     df, tests = {'rq1': rq1, 'rq2': rq2, 'rq3': rq3}[sys.argv[1]]()
     by = [c for c in ('level', 'arm', 'compliance') if c in df]
