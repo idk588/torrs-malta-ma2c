@@ -91,3 +91,7 @@ Malta/runs/*/*.tmp
 # Recovery's temp files: <store><csv>.qtmp, flushed and then moved over the CSV
 Malta/runs/*/*.csv.qtmp
 *.qtmp
+
+# RQ3 sweep: raw SUMO output and worker logs (results/rq3/*.csv are committed)
+results/rq3/raw/
+results/rq3/logs/
