@@ -180,24 +180,29 @@ def fig_levels():
 def fig_rq3():
     t = pd.read_csv('results/rq3/tests.csv')
     t = t[(t.metric == 'travel_s') & (t.seeds == '30 seeds') & (t.ref == t.arm + ' at 0%')]
-    arms = [('torrs', 'TORRS advice', BLUE), ('sumo_corridor', 'SUMO rerouting, corridor drivers', ORANGE),
-            ('sumo_all', 'SUMO rerouting, all drivers', AQUA)]
-    fig, ax = plt.subplots(figsize=(6.3, 3.0))
-    ax.axhline(0, color=MUTED, lw=1)
-    for arm, name, col in arms:
+    arms = [('torrs', 'TORRS advice', BLUE), ('sumo_corridor', 'SUMO rerouting,\ncorridor drivers', ORANGE),
+            ('sumo_all', 'SUMO rerouting,\nall drivers', AQUA)]
+    fig, axes = plt.subplots(1, 3, figsize=(6.3, 2.9), sharey=True)
+    for ax, (arm, name, col) in zip(axes, arms):
         s = t[t.arm == arm].sort_values('compliance')
-        x = 100 * s.compliance
-        ax.fill_between(x, s.ci_low, s.ci_high, color=col, alpha=0.15, lw=0)
-        ax.plot(x, s['diff'], color=col, lw=2, label=name)
-        sig = s.t_p_holm < 0.05
-        ax.scatter(x[sig], s['diff'][sig], s=46, c=col, edgecolors='white', linewidths=1, zorder=3)
-        ax.scatter(x[~sig], s['diff'][~sig], s=40, facecolors='white', edgecolors=col, linewidths=1.5, zorder=3)
-    ax.set_xticks(range(0, 101, 10))
-    ax.set_xlabel('Drivers who comply (%)')
-    ax.set_ylabel('Change in mean travel time (s)')
-    ax.grid(axis='y', color=GRID, lw=0.7)
-    ax.set_axisbelow(True)
-    ax.legend(loc='lower left', frameon=False, fontsize=9)
+        x, sig = 100 * s.compliance, s.t_p_holm < 0.05
+        ax.axhline(0, color=MUTED, lw=1)
+        ax.fill_between(x, s.ci_low, s.ci_high, color=col, alpha=0.18, lw=0)
+        ax.plot(x, s['diff'], color=col, lw=1.8, zorder=2)
+        ax.scatter(x[sig], s['diff'][sig], s=34, c=col, edgecolors='white', linewidths=0.8, zorder=3)
+        ax.scatter(x[~sig], s['diff'][~sig], s=28, facecolors='white', edgecolors=col, linewidths=1.4, zorder=3)
+        low = next((c for c in x if sig[x >= c].all()), None)     # the rule in Methodology, Section H
+        ax.text(0.97, 0.03, 'no minimum found' if low is None else 'minimum: %d%%' % round(low),
+                transform=ax.transAxes, ha='right', va='bottom', fontsize=9, color=INK)
+        ax.set_title(name, fontsize=10, color=INK, loc='left')
+        ax.set_xticks(range(0, 101, 20))
+        ax.set_xlim(0, 106)
+        ax.grid(axis='y', color=GRID, lw=0.7)
+        ax.set_axisbelow(True)
+    axes[0].set_ylabel('Change in mean travel time (s)')
+    axes[0].set_ylim(-50, 15)
+    axes[1].set_xlabel('Drivers who comply (%)')
+    fig.tight_layout(w_pad=0.8)
     save(fig, 'rq3')
 
 

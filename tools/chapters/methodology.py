@@ -115,8 +115,8 @@ d.p('*Route agents.* A route agent observes how many of its corridor’s vehicle
     'A or route B. Every corridor vehicle that is on the first section at that moment, and that follows the advice, '
     'is given that route. After it has left the first section its route no longer changes. A driver can therefore be '
     'advised only while on the first section, and where that section is short some drivers pass it between two '
-    'decisions and are never advised. In the run with seed 10,000, the agents reached every vehicle in corridors 2 and '
-    '4, but only 42% in corridor 1 and 45% in corridor 3, or 66% of corridor vehicles overall. The reward is 1,000 times the number of the corridor’s vehicles on the final '
+    'decisions and are never advised. Over the 30 seeds of RQ3, the agents reached every vehicle in corridors 2 and '
+    '4, but on average only 42% in corridor 1 and 46% in corridor 3, or 66% of corridor vehicles overall. The reward is 1,000 times the number of the corridor’s vehicles on the final '
     'section, so the agent is rewarded for traffic that gets through, not directly for travel time.')
 
 # ------------------------------------------------------------------------------------------- E
@@ -205,36 +205,41 @@ d.p('Each architecture was trained once, for 100 episodes with training seeds 12
 
 # ------------------------------------------------------------------------------------------- H
 d.h2('H. RQ3: Driver Compliance')
-d.p('In RQ3, compliance is the share of guided drivers who follow the advice they are given. The guided drivers are '
-    'the corridor vehicles, about 25% of the traffic, so full compliance does not mean that every vehicle is guided. '
+d.p('In RQ3, compliance is the share of guided drivers who follow the advice they are given. In the first '
+    'two arms below, these are the corridor vehicles, about 25% of the traffic, so full compliance there does not mean '
+    'that every vehicle is guided. '
     'In the TORRS runs the share is lower still, about 16%, because the route agents reach only two-thirds of the '
     'corridor vehicles (Section D). '
     'Whether a driver complies is decided once, by a fixed random number between 0 and 1 for each vehicle and seed. '
     'The driver complies if the number is below the compliance level. A driver who complies at 30% therefore also '
-    'complies at every higher level, and the same drivers comply in every arm. Drivers who do not comply stay on '
-    'route A.')
+    'complies at every higher level, and the same drivers comply in every arm. Drivers who do not comply keep their '
+    'original route.')
 d.p('Compliance was raised from 0% to 100% in steps of 10% in three arms. In the first, TORRS advises the drivers. In '
     'the second, SUMO rerouting guides the same corridor drivers under fixed-time signals, which is the closest '
-    'rule-based equivalent. In the third, SUMO rerouting guides drivers of all kinds. Two controls were added at a '
+    'rule-based equivalent. In the third, SUMO rerouting guides every driver, corridor and background. Two controls were added at a '
     'single level: the faster-route baseline of RQ1, and TORRS with the route agents replaced by a coin flip, which '
     'tests whether the learned advice is better than an even split. The agents were not retrained. All TORRS runs '
     'use the agents from RQ1, which were trained with every driver complying.')
-d.p('RQ3 uses 30 seeds: the ten from RQ1 and 20 new ones. Differences between neighbouring compliance levels are '
-    'small, and ten seeds would not be enough to detect them. The rule for the answer '
+d.p('RQ3 uses 30 seeds: the ten from RQ1 and 20 new ones. Ten seeds could only just detect the '
+    'effect of full compliance in RQ1 (13.5 s), so they would not be enough to find smaller effects at lower levels. The rule for the answer '
     'was fixed before the sweep was run, although the RQ1 results already showed the first ten seeds at 0% and 100% in '
-    'two of the arms. The minimum compliance is the lowest level at which mean travel time is significantly lower than at 0% and '
-    'stays significantly lower at every higher level. If no level meets this rule, the thesis reports that no '
-    'threshold was found.')
+    'two of the arms. The minimum compliance is the lowest level at which mean travel time is significantly lower than at 0% '
+    'in the corrected t-test and stays significantly lower at every higher level. The Wilcoxon test is reported next to '
+    'it as a check. If no level meets this rule, the thesis reports that no '
+    'minimum was found. A second reading, also fixed in advance, tests the levels from 100% downwards without '
+    'correction and stops at the first one that is not significant.')
 
 # ------------------------------------------------------------------------------------------- I
 d.h2('I. Measures and Statistical Tests')
 d.p('Table 6 lists the measures. Mean travel time is the main one. Vehicles that are still driving when the hour ends '
     'are included, with the time they have spent so far. Leaving them out would favour a controller that lets some '
-    'vehicles get stuck.')
+    'vehicles get stuck. Vehicles that a queue keeps from entering the network are not included. This affected '
+    'the greedy controller in RQ1 and some RQ3 runs. For RQ3, a check was therefore added that measures the time from '
+    'each vehicle’s planned departure.')
 d.table('**Table 6.** Measures, calculated for each run.', [31, 69], [
     ['Measure', 'Definition'],
-    ['Travel time (s)', 'Mean time in the network over all vehicles, finished or not'],
-    ['Waiting time (s)', 'Mean time spent halted over all vehicles'],
+    ['Travel time (s)', 'Mean time in the network over all vehicles that entered, finished or not'],
+    ['Waiting time (s)', 'Mean time spent halted over all vehicles that entered'],
     ['Completed trips (%)', 'Vehicles that reached their destination within the hour'],
     ['Total delay (veh-h)', 'Vehicle-hours lost compared with driving at free-flow speed'],
     ['Network speed (km/h)', 'Mean speed of all vehicles on the road'],
@@ -251,8 +256,8 @@ d.p('Traffic varies strongly from one seed to the next, so all comparisons are p
     'happens, both results are given and no firm conclusion is drawn.')
 d.p('Testing many comparisons raises the chance of a false positive, so p-values are corrected with Holm’s method. For '
     'each measure, the correction covers all baselines in RQ1, all three pairs of architectures at all six demand '
-    'levels in RQ2, and all ten compliance levels within an arm in RQ3. The routing-off comparison answers a question '
-    'of its own and is not corrected. A difference is called significant when the corrected p-value is below 0.05.')
+    'levels in RQ2, and all ten compliance levels within an arm in RQ3. The routing-off comparison in RQ1 and the single '
+    'comparisons between arms in RQ3 each answer a question of their own and are not corrected. A difference is called significant when the corrected p-value is below 0.05.')
 
 # ------------------------------------------------------------------------------------------- J
 d.h2('J. Limitations and Changes from the Proposal')

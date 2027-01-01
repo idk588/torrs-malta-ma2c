@@ -21,6 +21,8 @@ Measures, per run:
   delay_top20_share       share of all delay on the 20 worst roads
   vkt, vkt_minor_share    vehicle-km; share on residential, living-street and service roads
   imbalance               mean over the four corridors of |share of flow on route B - 0.5|
+  travel_entry_s          RQ3 only: mean time from planned departure to arrival (or 3600 s) over all
+                          vehicles, so that queues outside the network count too
 """
 import os
 import sys
@@ -48,7 +50,9 @@ RQ1 = {'ma2c': 'eva_data/', 'routing_off': 'ablation_data/routing_off/', 'greedy
 CONTROLS = [(('torrs', 1.0), ('torrs_coin', 1.0)), (('torrs', 1.0), ('static_shortest', 1.0)),
             (('torrs', 1.0), ('sumo_corridor', 1.0)), (('torrs', 1.0), ('sumo_all', 1.0)),
             (('torrs', 0.0), ('sumo_corridor', 0.0)),
-            (('static_shortest', 1.0), ('sumo_corridor', 0.0))]
+            (('static_shortest', 1.0), ('sumo_corridor', 0.0)),
+            # Added on 1 Jan 2027, after the results were known:
+            (('torrs', 1.0), ('sumo_corridor', 0.0)), (('torrs_coin', 1.0), ('torrs', 0.0))]
 
 _NET = {}
 
@@ -163,8 +167,8 @@ def add_holm(df, family):
     return df
 
 
-def save(df, tests, by, out):
-    s = df.groupby(by, sort=False)[METRICS].agg(['mean', 'std', 'median'])
+def save(df, tests, by, out, metrics=METRICS):
+    s = df.groupby(by, sort=False)[metrics].agg(['mean', 'std', 'median'])
     s.columns = ['_'.join(c) for c in s.columns]
     s.reset_index().to_csv(out + 'summary.csv', index=False)
     tests.to_csv(out + 'tests.csv', index=False)
@@ -214,6 +218,22 @@ def rq2():
     return df, tests
 
 
+def entry_times(jobs, path):
+    """travel_entry_s and blocked vehicles per run. travel_s leaves out vehicles that a queue kept
+    from entering, and the delay of those that entered late. The planned departure is taken as the
+    earliest departure of the same vehicle in any run with the same seed."""
+    rows = []
+    for seed in sorted({j[2] for j in jobs}):
+        runs = {j: pd.read_csv(path(*j), usecols=['id', 'depart_sec', 'arrival_sec']).set_index('id')
+                for j in jobs if j[2] == seed}
+        plan = pd.concat([t.depart_sec for t in runs.values()]).groupby(level=0).min()
+        for (arm, level, _), t in runs.items():
+            end = t.arrival_sec.where(t.arrival_sec >= 0, 3600.0).reindex(plan.index, fill_value=3600.0)
+            rows.append({'arm': arm, 'compliance': level, 'seed': seed, 'blocked': len(plan) - len(t),
+                         'travel_entry_s': (end - plan).mean()})
+    return pd.DataFrame(rows)
+
+
 def rq3():
     from compliance_sweep import ARMS, make_jobs, out_dir, is_done, LEVELS as P, SEEDS as S
     out = 'results/rq3/'
@@ -221,23 +241,26 @@ def rq3():
     done = [j for j in jobs if is_done(j)]
     print('%d of %d runs finished' % (len(done), len(jobs)))
     df = collect([({'arm': a, 'compliance': p}, out_dir(a, p, s), s, None) for a, p, s in done], out)
+    df = df.merge(entry_times(done, lambda a, p, s: out_dir(a, p, s) + 'trip.csv'), on=['arm', 'compliance', 'seed'])
+    df.to_csv(out + 'per_run.csv', index=False)
+    metrics = METRICS + ['travel_entry_s']
     rows = []
     for name, seeds in (('30 seeds', S), ('first 10 seeds', S[:10])):
         d = df[df['seed'].isin(seeds)]
         for a in ('torrs', 'sumo_corridor', 'sumo_all'):
-            for m in METRICS:
+            for m in metrics:
                 ref = series(d, m, arm=a, compliance=0.0)
                 for p in P[1:]:
                     rows.append({'seeds': name, 'metric': m, 'arm': a, 'compliance': p, 'ref': a + ' at 0%',
                                  **paired(series(d, m, arm=a, compliance=p), ref)})
         for x, y in CONTROLS:
-            for m in METRICS:
+            for m in metrics:
                 rows.append({'seeds': name, 'metric': m, 'arm': x[0], 'compliance': x[1],
                              'ref': '%s at %d%%' % (y[0], y[1] * 100),
                              **paired(series(d, m, arm=x[0], compliance=x[1]),
                                       series(d, m, arm=y[0], compliance=y[1]))})
     tests = add_holm(pd.DataFrame(rows), ['seeds', 'metric', 'arm', 'ref'])
-    save(df, tests, ['arm', 'compliance'], out)
+    save(df, tests, ['arm', 'compliance'], out, metrics)
     return df, tests
 
 

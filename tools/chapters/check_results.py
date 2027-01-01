@@ -31,7 +31,7 @@ for s in SEEDS:
 def tables(p):
     x=zipfile.ZipFile(p).read('word/document.xml').decode()
     return [[[''.join(re.findall(r'<w:t(?: [^>]*)?>([^<]*)</w:t>',c)).replace('\u2212','-').strip('\u00a0 ') for c in re.findall(r'<w:tc>.*?</w:tc>',r,flags=re.S)] for r in re.findall(r'<w:tr>.*?</w:tr>',t,flags=re.S)] for t in re.findall(r'<w:tbl>.*?</w:tbl>',x,flags=re.S)]
-t1,t2,t3=tables('RESULTS.docx'); bad=0; n=0
+t1,t2,t3,t4=tables('RESULTS.docx'); bad=0; n=0
 def chk(what,printed,val,d=1):
     global bad,n; n+=1
     if abs(float(printed)-val)>0.5*10**-d+1e-6: bad+=1; print('MISMATCH',what,printed,val)
@@ -61,4 +61,23 @@ for r in t3[1:]:
     assert len(p)==1,(LV,a,p); by=trips(p[0]); ks=sorted(by); assert len(ks)==10
     v=[m(by[k])+(summ(os.path.dirname(p[0])+'/summary_%d.xml'%s),) for k,s in zip(ks,SEEDS)]
     for col,i in ((2,0),(3,1),(4,2),(6,3)): chk((LV,a,t3[0][col]),r[col],mean(x[i] for x in v))
+# Table 4: RQ3 change against 0% in the same arm, from every raw trip file
+from concurrent.futures import ThreadPoolExecutor
+A3=['torrs','sumo_corridor','sumo_all']; S3=[10000*k for k in range(1,31)]
+def mt(k):
+    with open('results/rq3/raw/%s/c%.2f/%d/trip.csv'%k) as fh:
+        next(fh); v=[float(l.split(',')[3]) for l in fh]
+    return k,sum(v)/len(v)
+with ThreadPoolExecutor(12) as ex: M=dict(ex.map(mt,[(a,p/10,s) for a in A3 for p in range(11) for s in S3]))
+assert len(M)==990 and len(t4)==11
+for j,a in enumerate(A3):
+    dd={p:[M[a,p/10,s]-M[a,0.0,s] for s in S3] for p in range(1,11)}
+    pt={p:2*T.sf(abs(mean(v)/(stdev(v)/math.sqrt(30))),29) for p,v in dd.items()}; pw={p:wilcoxon(v).pvalue for p,v in dd.items()}
+    HT3,HW3=h(pt),h(pw)
+    for p in range(1,11):
+        r=t4[p]; assert r[0]=='%d%%'%(10*p),r
+        chk((a,p,'change'),r[1+2*j],mean(dd[p]))
+        for x,q in zip(r[2+2*j].split(' / '),(HT3[p],HW3[p])):
+            if x.startswith(('<','&lt;')): n+=1; assert q<0.001
+            else: chk((a,p,'p'),x,q,3)
 print(n,'values checked,',bad,'mismatches')
