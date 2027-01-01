@@ -31,7 +31,7 @@ for s in SEEDS:
 def tables(p):
     x=zipfile.ZipFile(p).read('word/document.xml').decode()
     return [[[''.join(re.findall(r'<w:t(?: [^>]*)?>([^<]*)</w:t>',c)).replace('\u2212','-').strip('\u00a0 ') for c in re.findall(r'<w:tc>.*?</w:tc>',r,flags=re.S)] for r in re.findall(r'<w:tr>.*?</w:tr>',t,flags=re.S)] for t in re.findall(r'<w:tbl>.*?</w:tbl>',x,flags=re.S)]
-t1,t2,t3,t4=tables('RESULTS.docx'); bad=0; n=0
+t1,t2,tk,t3,t4=tables('RESULTS.docx'); bad=0; n=0
 def chk(what,printed,val,d=1):
     global bad,n; n+=1
     if abs(float(printed)-val)>0.5*10**-d+1e-6: bad+=1; print('MISMATCH',what,printed,val)
@@ -54,6 +54,22 @@ for r in t2[1:]:
     for c,pp in ((4,HT.get(b,q[4])),(5,HW.get(b,q[5]))):
         if r[c].startswith(('<','&lt;')): n+=1; assert pp<0.001
         else: chk((b,'p',c),r[c],pp,3)
+# Table 3: RQ1 controllers at peak-season demand, from the raw trip files
+PK={'TORRS (MA2C)':'ma2c','TORRS, routing off':'routing_off','Fixed-time':'fixed_static','Actuated':'actuated_static','Fixed-time + rerouting':'fixed_rerouting','Actuated + rerouting':'actuated_rerouting','Greedy':'greedy','Fixed-time, faster route':'static_shortest'}
+def mk(a,s):
+    with open('results/peak/raw/f1.10/%s/%d/trip.csv'%(a,s)) as fh: v=[float(r['duration_sec']) for r in csv.DictReader(fh)]
+    return (sum(v)/len(v),)
+V={k:[mk(a,s) for s in SEEDS] for k,a in PK.items()}
+R={b:tests('TORRS (MA2C)',b) for b in base+['TORRS, routing off']}
+HT,HW=h({b:R[b][4] for b in base}),h({b:R[b][5] for b in base})
+assert len(tk)==9 and len(base)==6
+chk(('peak','TORRS'),tk[1][1],mean(x[0] for x in V[tk[1][0]]))
+for r in tk[2:]:
+    b=r[0].replace(' †',''); q=R[b]; lo,hi=r[3].split(' to ')
+    chk((b,'peak mean'),r[1],mean(x[0] for x in V[b])); chk((b,'diff'),r[2],q[0]); chk((b,'lo'),lo,q[1]); chk((b,'hi'),hi,q[2]); assert int(r[4].split()[0])==q[3]
+    for c,pp in ((5,HT.get(b,q[4])),(6,HW.get(b,q[5]))):
+        if r[c].startswith(('<','&lt;')): n+=1; assert pp<0.001
+        else: chk((b,'p',c),r[c],pp,3)
 LV=''
 for r in t3[1:]:
     LV=r[0].split()[0] if r[0] else LV; a=r[1].lower()
@@ -61,7 +77,7 @@ for r in t3[1:]:
     assert len(p)==1,(LV,a,p); by=trips(p[0]); ks=sorted(by); assert len(ks)==10
     v=[m(by[k])+(summ(os.path.dirname(p[0])+'/summary_%d.xml'%s),) for k,s in zip(ks,SEEDS)]
     for col,i in ((2,0),(3,1),(4,2),(6,3)): chk((LV,a,t3[0][col]),r[col],mean(x[i] for x in v))
-# Table 4: RQ3 change against 0% in the same arm, from every raw trip file
+# Table 5: RQ3 change against 0% in the same arm, from every raw trip file
 from concurrent.futures import ThreadPoolExecutor
 A3=['torrs','sumo_corridor','sumo_all']; S3=[10000*k for k in range(1,31)]
 def mt(k):

@@ -27,7 +27,8 @@ d.p('The three research questions share one simulation environment and differ in
 d.table('**Table 1.** Design of the three experiments.', [9, 32, 27, 15, 17], [
     ['RQ', 'What is varied', 'What stays the same', 'Demand', 'Runs'],
     ['RQ1', 'The controller: TORRS, TORRS without route redistribution, and six baselines',
-     'Network, vehicles, seeds', 'Base (1.00)', '8 controllers × 10 seeds = 80'],
+     'Network, vehicles, seeds', 'Base (1.00) and peak season (1.10)',
+     '8 controllers × 2 levels × 10 seeds = 160'],
     ['RQ2', 'What the agents can observe: cloud, fog or hybrid',
      'Learning algorithm, training settings, seeds', 'Six levels, 1.00 to 2.00', '3 × 6 levels × 10 seeds = 180'],
     ['RQ3', 'The share of guided drivers who follow the advice, 0% to 100%, and who gives the advice',
@@ -86,7 +87,7 @@ d.p('The second part is background traffic across the whole network. SUMO’s ra
     'every 1.2 s, or 3,000 per hour, between random origins and destinations at least 1 km apart. Together the two '
     'parts put about 3,984 vehicles into each run. This is light traffic for a network of this size, and Section J '
     'returns to it.')
-d.p('RQ2 also needs a peak-season level. The National Statistics Office (NSO) publishes Malta’s effective population, '
+d.p('RQ1 and RQ2 also need a peak-season level. The National Statistics Office (NSO) publishes Malta’s effective population, '
     'which counts tourists as well as residents. In August 2025 it was 671,576, which is 1.06 times the annual '
     'average of 632,011 and 1.13 times the December figure of 594,428 (NSO news release 182/2026). Peak season was '
     'therefore set at 1.10 times base demand, near the middle of these two ratios. This assumes that car traffic '
@@ -155,7 +156,7 @@ d.p('Each training episode used a new random seed, and so new background traffic
 
 # ------------------------------------------------------------------------------------------- F
 d.h2('F. RQ1: Comparing Controllers')
-d.p('RQ1 compares TORRS with the controllers in Table 4 at base demand. The rerouting baselines use SUMO’s built-in '
+d.p('RQ1 compares TORRS with the controllers in Table 4 at base demand and at peak-season demand. The rerouting baselines use SUMO’s built-in '
     'rerouting. Every 60 s, each vehicle compares its route with current travel times and changes to the fastest one. '
     'This is the rule-based shortest-path strategy that Pan et al. call Dynamic Shortest Path [15].')
 d.table('**Table 4.** Controllers compared in RQ1.', [28, 30, 42], [
@@ -179,6 +180,10 @@ d.p('Three points affect how the comparison is read. First, SUMO rerouting moves
     'junctions. Its results are reported for completeness, but beating it is not treated as evidence for TORRS.')
 d.p('Turning the route agents off, while keeping the same trained signal agents and seeds, isolates what route '
     'redistribution adds to signal control.')
+d.p('The peak-season runs were made last, after all other results were known. They use '
+    'the same controllers, seeds and tests as the base-demand runs, and the analysis was fixed before the first of them '
+    'was started. TORRS was trained at base demand only, so these runs also show how it copes with traffic '
+    'somewhat heavier than it was trained on.')
 
 # ------------------------------------------------------------------------------------------- G
 d.h2('G. RQ2: Cloud, Fog and Hybrid Architectures')
@@ -221,7 +226,7 @@ d.p('Compliance was raised from 0% to 100% in steps of 10% in three arms. In the
     'tests whether the learned advice is better than an even split. The agents were not retrained. All TORRS runs '
     'use the agents from RQ1, which were trained with every driver complying.')
 d.p('RQ3 uses 30 seeds: the ten from RQ1 and 20 new ones. Ten seeds could only just detect the '
-    'effect of full compliance in RQ1 (13.5 s), so they would not be enough to find smaller effects at lower levels. The rule for the answer '
+    'effect of full compliance in RQ1 at base demand (13.5 s), so they would not be enough to find smaller effects at lower levels. The rule for the answer '
     'was fixed before the sweep was run, although the RQ1 results already showed the first ten seeds at 0% and 100% in '
     'two of the arms. The minimum compliance is the lowest level at which mean travel time is significantly lower than at 0% '
     'in the corrected t-test and stays significantly lower at every higher level. The Wilcoxon test is reported next to '
@@ -234,8 +239,8 @@ d.h2('I. Measures and Statistical Tests')
 d.p('Table 6 lists the measures. Mean travel time is the main one. Vehicles that are still driving when the hour ends '
     'are included, with the time they have spent so far. Leaving them out would favour a controller that lets some '
     'vehicles get stuck. Vehicles that a queue keeps from entering the network are not included. This affected '
-    'the greedy controller in RQ1 and some RQ3 runs. For RQ3, a check was therefore added that measures the time from '
-    'each vehicle’s planned departure.')
+    'the greedy controller in RQ1 and some RQ3 runs. For RQ3 and the peak-season runs of RQ1, a check '
+    'was therefore added that measures the time from each vehicle’s planned departure.')
 d.table('**Table 6.** Measures, calculated for each run.', [31, 69], [
     ['Measure', 'Definition'],
     ['Travel time (s)', 'Mean time in the network over all vehicles that entered, finished or not'],
@@ -255,7 +260,7 @@ d.p('Traffic varies strongly from one seed to the next, so all comparisons are p
     'are normally distributed. A single run with severe congestion can make the two tests disagree. Where that '
     'happens, both results are given and no firm conclusion is drawn.')
 d.p('Testing many comparisons raises the chance of a false positive, so p-values are corrected with Holm’s method. For '
-    'each measure, the correction covers all baselines in RQ1, all three pairs of architectures at all six demand '
+    'each measure, the correction covers all six baselines at one demand level in RQ1, all three pairs of architectures at all six demand '
     'levels in RQ2, and all ten compliance levels within an arm in RQ3. The routing-off comparison in RQ1 and the single '
     'comparisons between arms in RQ3 each answer a question of their own and are not corrected. A difference is called significant when the corrected p-value is below 0.05.')
 

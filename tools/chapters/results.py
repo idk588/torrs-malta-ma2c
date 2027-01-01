@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Builds RESULTS.docx from results/rq1, rq2 and rq3. Run from the project root:
+"""Builds RESULTS.docx from results/rq1, rq2, rq3 and peak. Run from the project root:
 
     python tools/chapters/results.py results/figures RESULTS.docx
 
@@ -19,6 +19,7 @@ FIG, OUT = sys.argv[1], sys.argv[2]
 T1, S1, P1 = (pd.read_csv('results/rq1/%s.csv' % f) for f in ('tests', 'summary', 'per_run'))
 T2, S2, P2 = (pd.read_csv('results/rq2/%s.csv' % f) for f in ('tests', 'summary', 'per_run'))
 T3, P3 = (pd.read_csv('results/rq3/%s.csv' % f) for f in ('tests', 'per_run'))
+TP, SP, PP = (pd.read_csv('results/peak/%s.csv' % f) for f in ('tests', 'summary', 'per_run'))
 SG = pd.read_csv('results/rq1/signals.csv')
 PB = np.mean([[int(x) for x in a.split(',')[186:]] for a in
               pd.read_csv('Malta/signal_route/eva_data/Malta_signal_route_control.csv', usecols=['action']).action])
@@ -44,6 +45,14 @@ def m1(arm, metric):
 
 def t1(ref, metric='travel_s'):
     return T1[(T1.ref == ref) & (T1.metric == metric)].iloc[0]
+
+
+def mp(arm, metric):
+    return SP.set_index('arm').loc[arm, metric + '_mean']
+
+
+def tp(ref, metric='travel_s'):
+    return TP[(TP.ref == ref) & (TP.metric == metric)].iloc[0]
 
 
 def m2(arm, level, metric='travel_s'):
@@ -80,7 +89,7 @@ d.p('This chapter reports the results for each research question in turn. All me
 # ============================================================================================ RQ1
 d.h2('A. RQ1: Learned Route Redistribution Compared with Rule-Based Routing')
 d.p('*Travel time.* Table 1 gives the main measures at base demand, and Fig. 1 shows the travel times of the '
-    'individual runs. TORRS had a mean travel time of %s s. That is %s s (%s%%) less than fixed-time control without '
+    'individual runs. The peak-season results follow at the end of this section. TORRS had a mean travel time of %s s. That is %s s (%s%%) less than fixed-time control without '
     'rerouting, and TORRS was faster on %d of the 10 seeds. The difference is not significant after correction, '
     'however (Table 2). Against actuated signals there was no clear difference: TORRS was %s s slower on average, '
     'with a confidence interval from %s s.'
@@ -123,7 +132,7 @@ d.p('The two tests disagree because of one run. With seed 40,000 the network bec
     'how TORRS performs.'
     % (num(W4['ma2c']), num(w9.min()), num(w9.max()), num(W4['routing_off']), num(W4['fixed_static']),
        num(-F30['diff']), pv(F30.t_p), pv(F30.wilcoxon_p)))
-d.figure(FIG + '/fig_rq1.png', '**Fig. 1.** RQ1: mean travel time by controller. Grey dots are single runs, large dots '
+d.figure(FIG + '/fig_rq1.png', '**Fig. 1.** RQ1 at base demand: mean travel time by controller. Grey dots are single runs, large dots '
          'the mean over 10 seeds, and lines the 95%% confidence interval. Greedy (%s s) is left out.'
          % num(m1('greedy', 'travel_s'), 0),
          'Dot plot of mean travel time for seven controllers with confidence intervals')
@@ -133,7 +142,7 @@ for a in ('fixed_static', 'static_shortest', 'actuated_static', 'fixed_rerouting
     r = t1(a)
     rows.append([NAMES[a] + (' †' if a == 'routing_off' else ''), num(r['diff'], 1, True), ci(r),
                  '%d of 10' % r.seeds_lower, pv(r.t_p_holm), pv(r.wilcoxon_p_holm)])
-d.table('**Table 2.** RQ1: paired differences in mean travel time (TORRS minus the other controller).',
+d.table('**Table 2.** RQ1 at base demand: paired differences in mean travel time (TORRS minus the other controller).',
         [29, 14, 19, 15, 11, 12], rows, align='lrrrrr',
         note='p-values are Holm-corrected over the six baselines. † Planned separately and not corrected.')
 d.p('The rerouting baselines had two advantages. They could move every vehicle, while TORRS could only advise corridor '
@@ -175,7 +184,8 @@ d.p('*Spatial flow distribution.* This is where TORRS differs most from the base
        pv(T1[(T1.metric == 'imbalance') & (T1.family == 'baselines')].wilcoxon_p_holm.max())))
 assert (T1[(T1.metric == 'imbalance') & (T1.family == 'baselines')].t_p_holm < 0.001).all()
 assert (T1[(T1.metric == 'imbalance')].seeds_lower == 10).all()
-d.figure(FIG + '/fig_routes.png', '**Fig. 2.** RQ1: share of each corridor’s traffic on route B, mean over 10 seeds.',
+d.figure(FIG + '/fig_routes.png', '**Fig. 2.** RQ1 at base demand: share of each corridor’s traffic on route B, mean over '
+         '10 seeds.',
          'Dot plot of the share of vehicles on route B in four corridors under three controllers')
 ck, mn = t1('fixed_static', 'congested_km'), t1('fixed_rerouting', 'vkt_minor_share')
 d.p('An even split is not the same as a good split. In corridors 2 and 3 route B is much faster, and SUMO rerouting '
@@ -216,14 +226,93 @@ d.p('*What the signal agents learned.* At the 171 signals with a single green ph
     % (num(100 * SG.plan_green.mean(), 0), num(100 * SG.green.mean(), 0),
        num(SG.veh_h.corr(SG.green, method='spearman'), 2), num(100 * lo.green.mean(), 0), num(100 * hi.green.mean(), 0),
        len(hi)))
-d.p('**Answer to RQ1.** Route redistribution had a benefit of its own: it cut travel time by %s%% compared with the '
-    'same signals without it, and it spread corridor traffic more evenly than any baseline. In Section C, however, no clear '
-    'difference was found between the route agents and a coin flip, so there is no evidence that the benefit comes from '
-    'what the agents learned. TORRS as a whole was not shown to be faster than fixed-time or actuated control. Rule-based '
-    'shortest-path rerouting of all vehicles was faster than TORRS on at least nine of the ten seeds. The two tests '
-    'disagree on whether this is significant, but over the 30 seeds of Section C both find it significant. The '
-    'Literature Review suggested that a network-aware router has room to outperform shortest-path rerouting. These '
-    'results do not show that TORRS achieves this.' % num(-ab.diff_pct))
+PK = {a: tp(a) for a in BASE6 + ['routing_off']}
+LOSS, GAIN = ('actuated_static', 'fixed_rerouting', 'actuated_rerouting'), ('fixed_static', 'static_shortest')
+wp, w0 = (x.pivot(index='seed', columns='arm', values='travel_s') for x in (PP, P1))
+
+
+def family(*tables):
+    """Holm-corrected (t-test, Wilcoxon) p-values of TORRS against the six baselines, over all tables together."""
+    r = [paired(w['ma2c'], w[a]) for w in tables for a in BASE6]
+    return list(zip(holm([x['t_p'] for x in r]), holm([x['wilcoxon_p'] for x in r])))
+
+
+drop = [dict(zip(BASE6, family(wp.drop(s)))) for s in wp.index]
+both = dict(zip(BASE6, family(w0, wp)[6:]))
+lost_t = sum(x['fixed_static'][0] > 0.05 for x in drop)
+lost = sum(max(x['static_shortest']) > 0.05 for x in drop)
+assert all(x['fixed_static'][1] < 0.05 for x in drop) and both['fixed_static'][1] < 0.05 < both['static_shortest'][1]
+EN = {a: tp(a, 'travel_entry_s') for a in PK}
+assert all(max(EN[a].t_p_holm, EN[a].wilcoxon_p_holm) < 0.05 and EN[a]['diff'] * PK[a]['diff'] > 0 for a in PK)
+OTHER = ('wait_s', 'completion_pct', 'delay_veh_h', 'speed_kmh', 'congested_min')
+for k in OTHER:
+    assert all(max(tp(a, k).t_p_holm, tp(a, k).wilcoxon_p_holm) > 0.05 for a in GAIN), k
+for k, sign in (('delay_veh_h', 1), ('speed_kmh', -1)):
+    assert all(max(tp(a, k).t_p_holm, tp(a, k).wilcoxon_p_holm) < 0.05 and tp(a, k)['diff'] * sign > 0 for a in LOSS[1:]), k
+shift = [paired(wp['ma2c'] - wp[a], w0['ma2c'] - w0[a]) for a in PK]
+shift_p = min(min(x['t_p'], x['wilcoxon_p']) for x in shift)
+assert shift_p > 0.05 and PP[PP.arm == 'ma2c'].wait_s.max() < W4['ma2c']
+assert all(max(PK[a].t_p_holm, PK[a].wilcoxon_p_holm) < 0.05 for a in BASE6)
+assert all(max(x[a]) < 0.05 for x in drop + [both] for a in LOSS) and all(both[a][0] > 0.05 for a in GAIN)
+assert all(PK[a]['diff'] < 0 for a in GAIN) and all(PK[a]['diff'] > 0 for a in LOSS)
+assert PK['fixed_rerouting'].seeds_lower == PK['actuated_rerouting'].seeds_lower == 0
+assert PK['actuated_static'].seeds_lower == 1 and '%.3f' % PK['fixed_static'].t_p_holm == '%.3f' % PK['static_shortest'].t_p_holm
+chg = (wp - w0).mean()
+print('peak: lost when one seed is dropped', lost_t, lost, 'shift p', round(shift_p, 3), 'joint', {a: tuple(np.round(v, 3)) for a, v in both.items()})
+d.p('*Peak-season demand.* All eight controllers were also run at 1.10 times base demand, on the same ten seeds (Table '
+    '3). The extra traffic changed their mean travel times by only %s s to %s s. TORRS averaged %s s. It was %s s faster '
+    'than fixed-time control and %s s faster than fixed-time control with the faster route. It was %s s slower than '
+    'actuated signals, and %s s and %s s slower than the two rerouting baselines, which were faster than TORRS on every '
+    'seed. Both tests find all of these differences significant. They stay significant when the time is measured from '
+    'each vehicle’s planned departure (Methodology, Section I).'
+    % (num(chg.min(), 1, True), num(chg.max(), 1, True), num(mp('ma2c', 'travel_s')), num(-PK['fixed_static']['diff']),
+       num(-PK['static_shortest']['diff']), num(PK['actuated_static']['diff']), num(PK['fixed_rerouting']['diff']),
+       num(PK['actuated_rerouting']['diff'])))
+rows = [['Controller', 'Travel time (s)', 'Difference (s)', '95% CI', 'Seeds with TORRS faster', 't-test p', 'Wilcoxon p'],
+        [NAMES['ma2c'], num(mp('ma2c', 'travel_s')), '', '', '', '', '']]
+for a in ('fixed_static', 'static_shortest', 'actuated_static', 'fixed_rerouting', 'actuated_rerouting', 'greedy',
+          'routing_off'):
+    r = PK[a]
+    rows.append([NAMES[a] + (' †' if a == 'routing_off' else ''), num(r.ref_mean), num(r['diff'], 1, True), ci(r),
+                 '%d of 10' % r.seeds_lower, pv(r.t_p_holm), pv(r.wilcoxon_p_holm)])
+d.table('**Table 3.** RQ1 at peak-season demand: mean travel time over 10 seeds and paired differences (TORRS minus the '
+        'other controller).', [26, 12, 12, 18, 12, 9, 11], rows, align='lrrrrrr',
+        note='p-values are Holm-corrected over the six baselines. † Planned separately and not corrected.')
+d.p('The gains and the losses are not equally certain. For both fixed-time baselines the t-test gives p = %s, just below '
+    'the limit. In checks made after the results were known, leaving out one seed made the t-test non-significant in %d '
+    'of 10 cases for fixed-time control, while the Wilcoxon test stayed significant in all 10. For the faster route, at '
+    'least one of the two tests became non-significant in %d of 10 cases. When the two demand levels were corrected '
+    'together, the gain over fixed-time control was significant only in the Wilcoxon test (p = %s and %s), and the gain '
+    'over the faster route in neither test (p = %s and %s). The losses to actuated signals and to rerouting stayed '
+    'significant in every one of these checks.'
+    % ((pv(PK['fixed_static'].t_p_holm), lost_t, lost) + tuple(pv(p) for a in GAIN for p in both[a])))
+d.p('The other measures point the same way. For waiting time, completed trips, total delay, network speed and congestion '
+    'duration, no difference from either fixed-time baseline was significant in both tests. Against both rerouting '
+    'baselines, TORRS also had significantly more total delay and a lower network speed.')
+d.p('More differences are significant here than at base demand, but this does not show that the extra traffic caused the '
+    'change. In another check made afterwards, no difference between TORRS and another controller changed significantly '
+    'from one demand level to the other (uncorrected p ≥ %s). At base demand, the congested run with seed 40,000 hides '
+    'most of the differences, and no peak-season run of TORRS became as congested.' % pv(shift_p))
+ap, imp = PK['routing_off'], TP[TP.metric == 'imbalance']
+assert (imp.seeds_lower == 10).all() and (TP[(TP.metric == 'congested_min') & (TP.ref != 'greedy')].t_p_holm > 0.05).all()
+assert (TP[(TP.metric == 'congested_min') & (TP.ref != 'greedy')].wilcoxon_p_holm > 0.05).all()
+d.p('Route redistribution helped again. With routing off, the mean travel time was %s s longer (95%% confidence '
+    'interval %s s to %s s; t-test p = %s, Wilcoxon p = %s), and TORRS was faster on %d of 10 seeds. TORRS also split '
+    'the corridor traffic more evenly than every other controller on all 10 seeds, with an imbalance of %s. Congestion duration '
+    'did not differ significantly from any controller except greedy.'
+    % (num(-ap['diff']), num(-ap.ci_high), num(-ap.ci_low), pv(ap.t_p), pv(ap.wilcoxon_p), ap.seeds_lower,
+       num(mp('ma2c', 'imbalance'), 2)))
+d.p('**Answer to RQ1.** Route redistribution had a benefit of its own: compared with the same signals without it, it cut '
+    'travel time by %s%% at base demand and %s%% at peak-season demand, and it spread corridor traffic more evenly than '
+    'any baseline. In Section C, however, no clear difference was found between the route agents and a coin flip at base '
+    'demand, so there is no evidence that the benefit comes from what the agents learned. TORRS as a whole was not shown '
+    'to be faster than fixed-time control at base demand. At peak-season demand it was significantly faster, but the '
+    't-test only just reached significance and often lost it when one seed was left out. Actuated signals showed no clear difference from TORRS at base demand and were '
+    'significantly faster at peak-season demand. Rule-based shortest-path rerouting of all vehicles was faster than '
+    'TORRS on at least nine of the ten seeds at both levels. At base demand the two tests disagree on whether this is '
+    'significant, but at peak-season demand and over the 30 seeds of Section C both find it significant. The Literature '
+    'Review suggested that a network-aware router has room to outperform shortest-path rerouting. These results do not '
+    'show that TORRS achieves this.' % (num(-ab.diff_pct), num(-ap.diff_pct)))
 
 # ============================================================================================ RQ2
 d.h2('B. RQ2: Cloud, Fog and Hybrid Architectures')
@@ -245,14 +334,18 @@ d.p('*Training stability.* Fig. 3 shows the mean waiting time in each training e
        (l25['hybrid'] > 50).sum(), num(l25['cloud'].std()), num(l25['fog'].std()), num(l25['hybrid'].std())))
 d.figure(FIG + '/fig_training.png', '**Fig. 3.** RQ2: mean waiting time per training episode (grey) and its running '
          'median over 15 episodes (colour).', 'Three line charts of waiting time over 100 training episodes')
-d.p('*Performance at base and peak-season demand.* Table 3 and Fig. 4 compare the trained designs on traffic they had '
+QK = [mp(a, 'travel_s') for a in LOSS]
+assert min(m2(a, 1.1) for a in TR) > max(QK)
+d.p('*Performance at base and peak-season demand.* Table 4 and Fig. 4 compare the trained designs on traffic they had '
     'not seen. At base demand the mean travel times lie between %s s and %s s, and at peak-season demand between %s s '
     'and %s s. None of the differences in travel time, waiting time, completed trips, total delay, network speed or '
     'congestion duration is significant at either level, even before correction. Peak-season demand itself had a '
-    'small effect: compared with base demand, travel times rose by %s s to %s s.'
+    'small effect: compared with base demand, travel times rose by %s s to %s s. On the same peak-season traffic, all '
+    'three designs were slower on average than actuated signals and the two rerouting baselines of RQ1 (%s s to %s s, '
+    'Table 3). This comparison was not tested.'
     % (num(min(m2(a, 1.0) for a in TR)), num(max(m2(a, 1.0) for a in TR)), num(min(m2(a, 1.1) for a in TR)),
        num(max(m2(a, 1.1) for a in TR)), num(min(m2(a, 1.1) - m2(a, 1.0) for a in TR)),
-       num(max(m2(a, 1.1) - m2(a, 1.0) for a in TR))))
+       num(max(m2(a, 1.1) - m2(a, 1.0) for a in TR)), num(min(QK)), num(max(QK))))
 q = T2[T2.metric.isin(['travel_s', 'wait_s', 'completion_pct', 'delay_veh_h', 'speed_kmh', 'congested_min']) & T2.level.isin([1.0, 1.1])]
 assert (q.t_p > 0.05).all() and (q.wilcoxon_p > 0.05).all()
 fc, hc, hf = t2('fog', 'cloud', 1.06), t2('hybrid', 'cloud', 2.0), t2('hybrid', 'fog', 2.0)
@@ -274,7 +367,7 @@ for lv, ln in ((1.0, '1.00 (base)'), (1.1, '1.10 (peak season)'), (2.0, '2.00 (s
         rows.append([ln if i == 0 else '', a.capitalize()] +
                     [num(m2(a, lv, k), dd) for k, dd in (('travel_s', 1), ('wait_s', 1), ('completion_pct', 1),
                                                          ('delay_veh_h', 1), ('congested_min', 1), ('imbalance', 3))])
-d.table('**Table 3.** RQ2: means over 10 seeds at three of the six demand levels.', [19, 10, 11, 11, 13, 12, 13, 12],
+d.table('**Table 4.** RQ2: means over 10 seeds at three of the six demand levels.', [19, 10, 11, 11, 13, 12, 13, 12],
         rows, align='llrrrrrr')
 d.figure(FIG + '/fig_levels.png', '**Fig. 4.** RQ2: mean travel time at six demand levels, with 95% confidence '
          'intervals over 10 seeds.', 'Dot plot of travel time for cloud, fog and hybrid at six demand levels')
@@ -287,8 +380,9 @@ d.p('The designs did differ in how they split the corridor traffic. At base dema
 assert all(min(TR, key=lambda a: m2(a, lv, 'imbalance')) == 'fog' for lv in (1.0, 1.06, 1.1, 1.13, 1.2)), \
     [min(TR, key=lambda a: m2(a, lv, 'imbalance')) for lv in (1.0, 1.06, 1.1, 1.13, 1.2)]
 d.p('All three designs performed much like the RQ1 version of TORRS, whose agents share almost no information (%s s at '
-    'base demand). The training settings differ slightly, so this is not a controlled comparison, but it gives no sign '
-    'that sharing information over a wider area shortened travel times on this network.' % num(m1('ma2c', 'travel_s')))
+    'base demand and %s s at peak-season demand). The training settings differ slightly, so this is not a controlled comparison, but it gives no sign '
+    'that sharing information over a wider area shortened travel times on this network.'
+    % (num(m1('ma2c', 'travel_s')), num(mp('ma2c', 'travel_s'))))
 d.p('**Answer to RQ2.** No design was shown to perform better at base or peak-season demand, and none was clearly more '
     'stable in training. The clear difference is in scalability: the fog and hybrid designs gave similar results to the '
     'cloud design with about a fifth of the inputs and two-thirds of the parameters. These conclusions apply to the '
@@ -332,12 +426,12 @@ assert levels3('torrs', T) == [80] and levels3('torrs', W) == [70, 80, 100]
 assert all(minimum(levels3(a, k)) == m for k in (T, W) for a, m in (('sumo_corridor', 30), ('sumo_all', 20)))
 tr = {round(100 * c): t3('torrs', c) for c in LV3}
 late = [-tr[k]['diff'] for k in (60, 70, 80, 90, 100)]
-d.p('*TORRS advice.* Fig. 5 and Table 4 show how the mean travel time changes with the share of guided drivers who '
+d.p('*TORRS advice.* Fig. 5 and Table 5 show how the mean travel time changes with the share of guided drivers who '
     'follow the advice, compared with the same controller at 0%% compliance. Under TORRS, travel times tended to fall '
     'as compliance rose, but not steadily. At 10%% and 20%% there was no clear change (%s s and %s s). From 60%% '
     'upwards the reduction lay between %s s and %s s. After correction, the t-test finds it significant only at 80%% '
     '(p = %s), and the Wilcoxon test at 70%%, 80%% and 100%%. Neither finds it significant at 90%%. The step from 0%% to '
-    '100%% repeats the comparison of routing off and routing on in Section A. With 30 seeds the reduction is again %s s. '
+    '100%% repeats the base-demand comparison of routing off and routing on in Section A. With 30 seeds the reduction is again %s s. '
     'It is significant as a single test (t-test p = %s, Wilcoxon %s), but not in the t-test after correction over the '
     'ten levels.'
     % (num(tr[10]['diff'], 1, True), num(tr[20]['diff'], 1, True), num(min(late)), num(max(late)), pv(tr[80][T]),
@@ -374,7 +468,7 @@ rows = [['Drivers who comply', 'TORRS advice (s)', 'p-values', 'Rerouting, corri
 for c in LV3:
     rows.append(['%d%%' % round(100 * c)] + [v for a in ARM3 for r in (t3(a, c),)
                                            for v in (num(r['diff'], 1, True), '%s / %s' % (pv(r[T]), pv(r[W])))])
-d.table('**Table 4.** RQ3: change in mean travel time compared with 0% compliance in the same arm, 30 seeds.',
+d.table('**Table 5.** RQ3: change in mean travel time compared with 0% compliance in the same arm, 30 seeds.',
         [13, 11, 18, 15, 16, 12, 15], rows, align='lrrrrrr',
         note='p-values: t-test / Wilcoxon test, Holm-corrected over the ten levels of each arm.')
 c3, a2, a1 = t3('sumo_corridor', 0.3), t3('sumo_all', 0.2), t3('sumo_all', 1.0)
@@ -432,7 +526,7 @@ d.p('*TORRS compared with rerouting.* Limiting SUMO rerouting to the corridor dr
     'while TORRS reaches only about two-thirds of them. At full compliance it was still faster than TORRS, by %s s (95%% '
     'confidence interval %s s; p = %s and %s). If the six comparisons between arms that were fixed before the runs '
     'were corrected together, only the Wilcoxon test would stay significant (p = %s and %s). Rerouting of all drivers was faster by %s s. Here both '
-    'p-values stay below 0.001 even with the correction used in RQ1, where the two tests did not agree. Part of the difference may come from the learned signals, because TORRS was '
+    'p-values stay below 0.001 even with the correction used in RQ1, where the two tests did not agree at base demand. Part of the difference may come from the learned signals, because TORRS was '
     'already %s s slower at 0%% compliance, although this is not significant (p = %s and %s). The reduction that each '
     'method achieved against its own 0%% level, %s s for TORRS and %s s for corridor rerouting, does not differ '
     'significantly (p = %s and %s).'
