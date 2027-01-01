@@ -95,3 +95,7 @@ Malta/runs/*/*.csv.qtmp
 # RQ3 sweep: raw SUMO output and worker logs (results/rq3/*.csv are committed)
 results/rq3/raw/
 results/rq3/logs/
+
+# RQ1 controllers at peak-season demand: raw SUMO output and logs (results/peak/*.csv are committed)
+results/peak/raw/
+results/peak/logs/

@@ -2,7 +2,7 @@
 """Statistics tables for the results chapter (RQ1, RQ2, RQ3), from raw SUMO output.
 
     python thesis_stats.py rq1        python thesis_stats.py rq2        python thesis_stats.py rq3
-    python thesis_stats.py signals
+    python thesis_stats.py peak       python thesis_stats.py signals
 
 Reads only. Writes results/<rq>/per_run.csv (one row per simulation), summary.csv (mean, SD and
 median over seeds) and tests.csv (paired tests). stats_compare.py defines travel, waiting,
@@ -21,7 +21,7 @@ Measures, per run:
   delay_top20_share       share of all delay on the 20 worst roads
   vkt, vkt_minor_share    vehicle-km; share on residential, living-street and service roads
   imbalance               mean over the four corridors of |share of flow on route B - 0.5|
-  travel_entry_s          RQ3 only: mean time from planned departure to arrival (or 3600 s) over all
+  travel_entry_s          RQ3 and peak only: mean time from planned departure to arrival (or 3600 s) over all
                           vehicles, so that queues outside the network count too
 """
 import os
@@ -264,6 +264,29 @@ def rq3():
     return df, tests
 
 
+def peak():
+    """The RQ1 comparison at 1.10 demand. Same tests and families as rq1(), fixed before the runs."""
+    from peak_runs import ARMS, SEEDS as S, is_done, make_jobs, out_dir
+    out = 'results/peak/'
+    jobs = [j for j in make_jobs(ARMS, [1.1], S) if is_done(j)]
+    print('%d of %d runs finished' % (len(jobs), len(ARMS) * len(S)))
+    df = collect([({'arm': a}, out_dir(a, d, s), s, None) for a, d, s in jobs], out)
+    entry = entry_times(jobs, lambda a, d, s: out_dir(a, d, s) + 'trip.csv').drop(columns='compliance')
+    df = df.merge(entry, on=['arm', 'seed'])
+    df.to_csv(out + 'per_run.csv', index=False)
+    metrics = METRICS + ['travel_entry_s']
+    rows = []
+    for m in metrics:
+        ma2c = series(df, m, arm='ma2c')
+        for a in ARMS:
+            if a != 'ma2c':
+                rows.append({'family': 'ablation' if a == 'routing_off' else 'baselines', 'metric': m,
+                             'arm': 'ma2c', 'ref': a, **paired(ma2c, series(df, m, arm=a))})
+    tests = add_holm(pd.DataFrame(rows), ['family', 'metric'])
+    save(df, tests, ['arm'], out, metrics)
+    return df, tests
+
+
 def signals():
     """RQ1: how often each trained signal showed green, against the traffic it served.
 
@@ -307,6 +330,6 @@ if __name__ == '__main__':
         signals()
         sys.exit()
     pd.set_option('display.width', 250, 'display.max_columns', 60, 'display.max_rows', 500)
-    df, tests = {'rq1': rq1, 'rq2': rq2, 'rq3': rq3}[sys.argv[1]]()
+    df, tests = {'rq1': rq1, 'rq2': rq2, 'rq3': rq3, 'peak': peak}[sys.argv[1]]()
     by = [c for c in ('level', 'arm', 'compliance') if c in df]
     print(df.groupby(by, sort=False)[METRICS].mean().round(3).to_string())
